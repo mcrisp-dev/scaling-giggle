@@ -161,6 +161,9 @@ int processPacket(DataPacket* pk) {
         HAL_GPIO_WritePin(outputPorts[subid], outputPins[subid], BIGLITTLEDATA(pk)->big);
     } break;
 #endif
+#ifdef CONFIG_ADC
+    case 
+#endif
     default: {
         uprintf("Unknown command");
     }
