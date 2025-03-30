@@ -2,8 +2,8 @@
 // #define LOOPBACK
 
 // Configuration: Select exactly one. Selecting multiple may lead to issues
-#define CONFIG_OUTPUTS
-// #define CONFIG_ADC
+// #define CONFIG_OUTPUTS
+#define CONFIG_ADC
 // #define CONFIG_I2C
 
 // Check that exactly 1 output configuration has been selected

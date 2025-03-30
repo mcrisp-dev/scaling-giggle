@@ -12,6 +12,7 @@
 
 extern CAN_HandleTypeDef hcan;
 extern ADC_HandleTypeDef hadc;
+extern SPI_HandleTypeDef hspi2;
 
 int main(void);
 void getCanMessages(void);
