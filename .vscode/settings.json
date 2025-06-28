@@ -1,0 +1,11 @@
+{
+    "files.associations": {
+        "stm32f042x6.h": "c",
+        "stm32f0xx_hal_spi.h": "c",
+        "stm32f0xx_hal_def.h": "c",
+        "stddef.h": "c",
+        "stm32f0xx_hal.h": "c",
+        "interface_module.h": "c",
+        "mcp3464r_driver.h": "c"
+    }
+}

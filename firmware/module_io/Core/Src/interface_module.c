@@ -8,12 +8,14 @@
 #include "stm32f0xx_hal.h"
 #include "stm32f0xx_hal_can.h"
 #include "stm32f0xx_hal_adc.h"
+#include "stm32f0xx_hal_spi.h"
 #include "main.h"
 #include "uprintf.h"
 #include "buscommands.h"
 #include "configuration.h"
 
 #include "datapacket.h"
+#include "MCP3464R_driver.h"
 
 // #include "loop.h"
 
@@ -27,78 +29,6 @@ int fatal = 0;
 #ifdef CONFIG_OUTPUTS
 GPIO_TypeDef* outputPorts[] = {LED_GPIO_Port, OUT1_GPIO_Port, OUT2_GPIO_Port, OUT3_GPIO_Port, OUT4_GPIO_Port, OUT5_GPIO_Port, OUT6_GPIO_Port, OUT7_GPIO_Port};
 uint16_t outputPins[] = {LED_Pin, OUT1_Pin, OUT2_Pin, OUT3_Pin, OUT4_Pin, OUT5_Pin, OUT6_Pin, OUT7_Pin};
-#endif
-
-#ifdef CONFIG_ADC
-// Chip SPI Address (hard coded by device)
-const uint8_t MCP3464R_ADDR = 0b01 << 6; // SPI address of the MCP3464R. Is of the form 0bxx000000
-
-// Register Addresses
-const uint8_t MCP3464R_ADCDATA_REGISTER = 0x0 << 2;
-const uint8_t MCP3464R_CONFIG0_REGISTER = 0x1 << 2;
-const uint8_t MCP3464R_CONFIG1_REGISTER = 0x2 << 2;
-const uint8_t MCP3464R_CONFIG2_REGISTER = 0x3 << 2;
-const uint8_t MCP3464R_CONFIG3_REGISTER = 0x4 << 2;
-const uint8_t MCP3464R_IRQ_REGISTER = 0x5 << 2;
-const uint8_t MCP3464R_MUX_REGISTER = 0x6 << 2;
-const uint8_t MCP3464R_SCAN_REGISTER = 0x7 << 2;
-const uint8_t MCP3464R_TIMER_REGISTER = 0x8 << 2;
-const uint8_t MCP3464R_LOCK_REGISTER = 0xD << 2;
-const uint8_t MCP3464R_24bRESERVED_REGISTER = 0xB << 2;
-const uint8_t MCP3464R_8bRESERVED_REGISTER = 0xC << 2;
-const uint8_t MCP3464R_16bRESERVED_REGISTER = 0xE << 2;
-
-// Commands
-const uint8_t MCP3464R_STATIC_READ = 0b01; // 
-const uint8_t MCP3464R_INCREMENTAL_WRITE = 0b10; // Starts writing at the provided address and then auto increments
-const uint8_t MCP3464R_FAST_RESET = 0b111000; // 
-const uint8_t MCP3464R_FAST_CONVERSION = 0b101000;
-
-// Settings
-const uint8_t MCP3464R_CONFIG0_SETTINGS = 0b11100011; // Page 91 (not default)
-const uint8_t MCP3464R_CONFIG1_SETTINGS = 0b00001100; // Page 92 (default)
-const uint8_t MCP3464R_CONFIG2_SETTINGS = 0b10001011; // Page 93 (default)
-const uint8_t MCP3464R_CONFIG3_SETTINGS = 0b10000000; // Page 94 (not default)
-const uint8_t MCP3464R_IRQ_SETTINGS = 0b01110111; // Page 94 (not default)
-
-// MUX Input Selectors
-const uint8_t MCP3464R_MUX_CH0 = 0b0000;
-const uint8_t MCP3464R_MUX_CH1 = 0b0001;
-const uint8_t MCP3464R_MUX_CH2 = 0b0010;
-const uint8_t MCP3464R_MUX_CH3 = 0b0011;
-const uint8_t MCP3464R_MUX_CH4 = 0b0100;
-const uint8_t MCP3464R_MUX_CH5 = 0b0101;
-const uint8_t MCP3464R_MUX_CH6 = 0b0110;
-const uint8_t MCP3464R_MUX_CH7 = 0b0111;
-const uint8_t MCP3464R_MUX_AGND = 0b1000;
-const uint8_t MCP3464R_MUX_VDD = 0b1001;
-
-const uint8_t MCP3464R_MUX_VDD_TO_AGND = MCP3464R_MUX_VDD << 4 | MCP3464R_MUX_AGND;
-const uint8_t MCP3464R_MUX_CH0_TO_AGND = MCP3464R_MUX_CH0 << 4 | MCP3464R_MUX_AGND;
-const uint8_t MCP3464R_MUX_TEMP = 0xDE;
-
-// Assembled Command 
-//    Register read commands
-const uint8_t MCP3464R_READ_ADCDATA = MCP3464R_ADDR | MCP3464R_ADCDATA_REGISTER | MCP3464R_STATIC_READ;
-const uint8_t MCP3464R_READ_CONFIG0 = MCP3464R_ADDR | MCP3464R_CONFIG0_REGISTER | MCP3464R_STATIC_READ;
-const uint8_t MCP3464R_READ_CONFIG1 = MCP3464R_ADDR | MCP3464R_CONFIG1_REGISTER | MCP3464R_STATIC_READ;
-const uint8_t MCP3464R_READ_CONFIG2 = MCP3464R_ADDR | MCP3464R_CONFIG2_REGISTER | MCP3464R_STATIC_READ;
-const uint8_t MCP3464R_READ_CONFIG3 = MCP3464R_ADDR | MCP3464R_CONFIG3_REGISTER | MCP3464R_STATIC_READ;
-const uint8_t MCP3464R_READ_MUX = MCP3464R_ADDR | MCP3464R_MUX_REGISTER | MCP3464R_STATIC_READ;
-const uint8_t MCP3464R_READ_IRQ = MCP3464R_ADDR | MCP3464R_IRQ_REGISTER | MCP3464R_STATIC_READ;
-const uint8_t MCP3464R_READ_LOCK = MCP3464R_ADDR | MCP3464R_LOCK_REGISTER | MCP3464R_STATIC_READ;
-const uint8_t MCP3464R_READ_16bRESERVED = MCP3464R_ADDR | MCP3464R_16bRESERVED_REGISTER | MCP3464R_STATIC_READ;
-//    Register write commands
-const uint8_t MCP3464R_WRITE_CONFIG0 = MCP3464R_ADDR | MCP3464R_CONFIG0_REGISTER | MCP3464R_INCREMENTAL_WRITE;
-const uint8_t MCP3464R_WRITE_CONFIG1 = MCP3464R_ADDR | MCP3464R_CONFIG1_REGISTER | MCP3464R_INCREMENTAL_WRITE;
-const uint8_t MCP3464R_WRITE_CONFIG2 = MCP3464R_ADDR | MCP3464R_CONFIG2_REGISTER | MCP3464R_INCREMENTAL_WRITE;
-const uint8_t MCP3464R_WRITE_CONFIG3 = MCP3464R_ADDR | MCP3464R_CONFIG3_REGISTER | MCP3464R_INCREMENTAL_WRITE;
-const uint8_t MCP3464R_WRITE_MUX = MCP3464R_ADDR | MCP3464R_MUX_REGISTER | MCP3464R_INCREMENTAL_WRITE;
-const uint8_t MCP3464R_WRITE_IRQ = MCP3464R_ADDR | MCP3464R_IRQ_REGISTER | MCP3464R_INCREMENTAL_WRITE;
-//    Fast Commands
-const uint8_t MCP3464R_RESET = MCP3464R_ADDR | MCP3464R_FAST_RESET;
-const uint8_t MCP3464R_CONVERT = MCP3464R_ADDR | MCP3464R_FAST_CONVERSION;
-
 #endif
 
 void onFatalError(void) {
@@ -235,7 +165,40 @@ int processPacket(DataPacket* pk) {
 #endif
 #ifdef CONFIG_ADC
     case BUSCMD_READ_VALUE: {
-        uprintf("Read value command");
+        uint8_t port = pk->id & 0xF;
+        // char register_data[1] = {, };
+        char spi_buf[4] = {0, 0, 0, 0};
+
+        // Set MUX
+        // Convert fast command
+        // read result
+        // return result
+        uprintf("Read value command\n");
+        uprintf("Reading ouput %d\n", port);
+
+        HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+        HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_WRITE_MUX, 1, 100);
+        HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_MUX_CH0_TO_AGND, 1, 100);
+        HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+
+        MCP3464R_readRegister(MCP3464R_MUX_REGISTER, &spi_buf);
+        uprintf("Buffer Contents: %p\n", spi_buf[0]);
+        uprintf("Buffer Contents: %p\n", spi_buf[1]);
+
+        // MCP3464R_writeRegister(MCP3464R_MUX_REGISTER, MCP3464R_MUX_VDD_TO_AGND);
+        HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+        HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_WRITE_MUX, 1, 100);
+        HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_MUX_VDD_TO_AGND, 1, 100);
+        HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+
+        MCP3464R_readRegister(MCP3464R_MUX_REGISTER, &spi_buf);
+        uprintf("Buffer Contents: %p\n", spi_buf[0]);
+        uprintf("Buffer Contents: %p\n", spi_buf[1]);
+
+        // uprintf("Command: %p\n", MCP3464R_CONVERT);
+        // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+        // HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_CONVERT, 1, 100);
+        // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
     } break;
     case BUSCMD_WRITE_VALUE: {
         uprintf("Write value command");
@@ -307,186 +270,204 @@ void doEverything(void) {
     
 #ifdef CONFIG_ADC
     // SPI Testing
-    char spi_buf[4];
+    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    char spi_buf[4] = {0, 0, 0, 0};
     char write_buf[2] = {MCP3464R_WRITE_CONFIG3, MCP3464R_CONFIG3_SETTINGS};
     HAL_StatusTypeDef read_status_code;
     HAL_StatusTypeDef write_status_code;
 
-    HAL_Delay(10);
-    uprintf("Command: %p\n", MCP3464R_WRITE_IRQ);
-    uprintf("Command: %p\n", MCP3464R_IRQ_SETTINGS);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_WRITE_IRQ, 1, 100);
-    write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_IRQ_SETTINGS, 1, 100);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    // uprintf("Write Status: %u\n", write_status_code);
-
-    uprintf("Command: %p\n", MCP3464R_WRITE_CONFIG0);
-    uprintf("Command: %p\n", MCP3464R_CONFIG0_SETTINGS);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_WRITE_CONFIG0, 1, 100);
-    write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_CONFIG0_SETTINGS, 1, 100);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    // uprintf("Write Status: %u\n", write_status_code);
-
-    HAL_Delay(10);
-    uprintf("Command: %p\n", MCP3464R_WRITE_CONFIG3);
-    uprintf("Command: %p\n", MCP3464R_CONFIG3_SETTINGS);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_WRITE_CONFIG3, 1, 100);
-    write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_CONFIG3_SETTINGS, 1, 100);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    // uprintf("Write Status: %u\n", write_status_code);
-
-    HAL_Delay(10);
-    uprintf("Command: %p\n", MCP3464R_WRITE_MUX);
-    uprintf("Command: %p\n", MCP3464R_MUX_VDD_TO_AGND);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_WRITE_MUX, 1, 100);
-    write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_MUX_VDD_TO_AGND, 1, 100);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    // uprintf("Write Status: %u\n", write_status_code);
-
-    HAL_Delay(10000);
-    uprintf("Command: %p\n", MCP3464R_READ_CONFIG0);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_READ_CONFIG0, 1, 100);
-    read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 1, 100);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    // uprintf("Write Status: %u\n", write_status_code);
-    // uprintf("Read Status: %u\n", read_status_code);
-    uprintf("Buffer Contents: %p\n", spi_buf[0]);
-
-    HAL_Delay(10);
-    uprintf("Command: %p\n", MCP3464R_READ_CONFIG3);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_READ_CONFIG3, 1, 100);
-    read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 1, 100);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    // uprintf("Write Status: %u\n", write_status_code);
-    // uprintf("Read Status: %u\n", read_status_code);
-    uprintf("Buffer Contents: %p\n", spi_buf[0]);
-
-    HAL_Delay(10);
-    uprintf("Command: %p\n", MCP3464R_READ_MUX);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_READ_MUX, 1, 100);
-    read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 1, 100);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    // uprintf("Write Status: %u\n", write_status_code);
-    // uprintf("Read Status: %u\n", read_status_code);
-    uprintf("Buffer Contents: %p\n", spi_buf[0]);
-
-    HAL_Delay(10);
     uprintf("Command: %p\n", MCP3464R_READ_IRQ);
+    // MCP3464R_readRegister(MCP3464R_24bRESERVED_REGISTER, &spi_buf);
     HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_READ_IRQ, 1, 100);
-    read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 1, 100);
+    write_status_code = HAL_SPI_TransmitReceive(&hspi2, (uint8_t *) MCP3464R_READ_IRQ, &spi_buf, 1, 100);
+    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_READ_IRQ, 1, 100);
+    // read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 1, 100);
     HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    // uprintf("Write Status: %u\n", write_status_code);
-    // uprintf("Read Status: %u\n", read_status_code);
-    uprintf("Buffer Contents: %p\n", spi_buf[0]);
-
-    HAL_Delay(10);
-    uprintf("Command: %p\n", MCP3464R_CONVERT);
-    // uprintf("Command: %p\n", MCP3464R_MUX_TEMP);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_CONVERT, 1, 100);
-    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_MUX_TEMP, 1, 100);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    // uprintf("Write Status: %u\n", write_status_code);
-
-    HAL_Delay(10);
-    uprintf("Command: %p\n", MCP3464R_READ_ADCDATA);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_READ_ADCDATA, 1, 100);
-    read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 2, 100);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    // uprintf("Write Status: %u\n", write_status_code);
-    // uprintf("Read Status: %u\n", read_status_code);
+    // // uprintf("Write Status: %u\n", write_status_code);
+    // // uprintf("Read Status: %u\n", read_status_code);
     uprintf("Buffer Contents: %p\n", spi_buf[0]);
     uprintf("Buffer Contents: %p\n", spi_buf[1]);
+    uprintf("Buffer Contents: %p\n", spi_buf[2]);
+    uprintf("Write Status Code: %p\n", write_status_code);
+    uprintf("Read Status Code: %p\n", read_status_code);
 
-    HAL_Delay(10);
-    uprintf("Command: %p\n", MCP3464R_READ_IRQ);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_READ_IRQ, 1, 100);
-    read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 1, 100);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    // uprintf("Write Status: %u\n", write_status_code);
-    // uprintf("Read Status: %u\n", read_status_code);
-    uprintf("Buffer Contents: %p\n", spi_buf[0]);
+    // HAL_Delay(10);
+    // uprintf("Command: %p\n", MCP3464R_WRITE_IRQ);
+    // uprintf("Command: %p\n", MCP3464R_IRQ_SETTINGS);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    // HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_WRITE_IRQ, 1, 100);
+    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_IRQ_SETTINGS, 1, 100);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // // uprintf("Write Status: %u\n", write_status_code);
 
-    HAL_Delay(10);
-    uprintf("Command: %p\n", MCP3464R_READ_ADCDATA);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_READ_ADCDATA, 1, 100);
-    read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 2, 100);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    // uprintf("Write Status: %u\n", write_status_code);
-    // uprintf("Read Status: %u\n", read_status_code);
-    uprintf("Buffer Contents: %p\n", spi_buf[0]);
-    uprintf("Buffer Contents: %p\n", spi_buf[1]);
+    // uprintf("Command: %p\n", MCP3464R_WRITE_CONFIG0);
+    // uprintf("Command: %p\n", MCP3464R_CONFIG0_SETTINGS);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    // HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_WRITE_CONFIG0, 1, 100);
+    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_CONFIG0_SETTINGS, 1, 100);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // // uprintf("Write Status: %u\n", write_status_code);
 
-    HAL_Delay(10);
-    uprintf("Command: %p\n", MCP3464R_CONVERT);
-    // uprintf("Command: %p\n", MCP3464R_MUX_TEMP);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_CONVERT, 1, 100);
-    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_MUX_TEMP, 1, 100);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    // uprintf("Write Status: %u\n", write_status_code);
+    // HAL_Delay(10);
+    // uprintf("Command: %p\n", MCP3464R_WRITE_CONFIG3);
+    // uprintf("Command: %p\n", MCP3464R_CONFIG3_SETTINGS);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    // HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_WRITE_CONFIG3, 1, 100);
+    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_CONFIG3_SETTINGS, 1, 100);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // // uprintf("Write Status: %u\n", write_status_code);
 
-    HAL_Delay(10);
-    uprintf("Command: %p\n", MCP3464R_READ_IRQ);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_READ_IRQ, 1, 100);
-    read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 1, 100);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    // uprintf("Write Status: %u\n", write_status_code);
-    // uprintf("Read Status: %u\n", read_status_code);
-    uprintf("Buffer Contents: %p\n", spi_buf[0]);
+    // HAL_Delay(10);
+    // uprintf("Command: %p\n", MCP3464R_WRITE_MUX);
+    // uprintf("Command: %p\n", MCP3464R_MUX_VDD_TO_AGND);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    // HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_WRITE_MUX, 1, 100);
+    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_MUX_VDD_TO_AGND, 1, 100);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // // uprintf("Write Status: %u\n", write_status_code);
 
-    HAL_Delay(10);
-    uprintf("Command: %p\n", MCP3464R_READ_ADCDATA);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_READ_ADCDATA, 1, 100);
-    read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 2, 100);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    // uprintf("Write Status: %u\n", write_status_code);
-    // uprintf("Read Status: %u\n", read_status_code);
-    uprintf("Buffer Contents: %p\n", spi_buf[0]);
-    uprintf("Buffer Contents: %p\n", spi_buf[1]);
+    // HAL_Delay(10000);
+    // uprintf("Command: %p\n", MCP3464R_READ_CONFIG0);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_READ_CONFIG0, 1, 100);
+    // read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 1, 100);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // // uprintf("Write Status: %u\n", write_status_code);
+    // // uprintf("Read Status: %u\n", read_status_code);
+    // uprintf("Buffer Contents: %p\n", spi_buf[0]);
 
-    HAL_Delay(10);
-    uprintf("Command: %p\n", MCP3464R_CONVERT);
-    // uprintf("Command: %p\n", MCP3464R_MUX_TEMP);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_CONVERT, 1, 100);
-    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_MUX_TEMP, 1, 100);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    // uprintf("Write Status: %u\n", write_status_code);
+    // HAL_Delay(10);
+    // uprintf("Command: %p\n", MCP3464R_READ_CONFIG3);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_READ_CONFIG3, 1, 100);
+    // read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 1, 100);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // // uprintf("Write Status: %u\n", write_status_code);
+    // // uprintf("Read Status: %u\n", read_status_code);
+    // uprintf("Buffer Contents: %p\n", spi_buf[0]);
 
-    HAL_Delay(10);
-    uprintf("Command: %p\n", MCP3464R_READ_IRQ);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_READ_IRQ, 1, 100);
-    read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 1, 100);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    // uprintf("Write Status: %u\n", write_status_code);
-    // uprintf("Read Status: %u\n", read_status_code);
-    uprintf("Buffer Contents: %p\n", spi_buf[0]);
+    // HAL_Delay(10);
+    // uprintf("Command: %p\n", MCP3464R_READ_MUX);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_READ_MUX, 1, 100);
+    // read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 1, 100);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // // uprintf("Write Status: %u\n", write_status_code);
+    // // uprintf("Read Status: %u\n", read_status_code);
+    // uprintf("Buffer Contents: %p\n", spi_buf[0]);
 
-    HAL_Delay(10);
-    uprintf("Command: %p\n", MCP3464R_READ_ADCDATA);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_READ_ADCDATA, 1, 100);
-    read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 2, 100);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    // uprintf("Write Status: %u\n", write_status_code);
-    // uprintf("Read Status: %u\n", read_status_code);
-    uprintf("Buffer Contents: %p\n", spi_buf[0]);
-    uprintf("Buffer Contents: %p\n", spi_buf[1]);
+    // HAL_Delay(10);
+    // uprintf("Command: %p\n", MCP3464R_READ_IRQ);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_READ_IRQ, 1, 100);
+    // read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 1, 100);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // // uprintf("Write Status: %u\n", write_status_code);
+    // // uprintf("Read Status: %u\n", read_status_code);
+    // uprintf("Buffer Contents: %p\n", spi_buf[0]);
+
+    // HAL_Delay(10);
+    // uprintf("Command: %p\n", MCP3464R_CONVERT);
+    // // uprintf("Command: %p\n", MCP3464R_MUX_TEMP);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    // HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_CONVERT, 1, 100);
+    // // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_MUX_TEMP, 1, 100);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // // uprintf("Write Status: %u\n", write_status_code);
+
+    // HAL_Delay(10);
+    // uprintf("Command: %p\n", MCP3464R_READ_ADCDATA);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_READ_ADCDATA, 1, 100);
+    // read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 2, 100);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // // uprintf("Write Status: %u\n", write_status_code);
+    // // uprintf("Read Status: %u\n", read_status_code);
+    // uprintf("Buffer Contents: %p\n", spi_buf[0]);
+    // uprintf("Buffer Contents: %p\n", spi_buf[1]);
+
+    // HAL_Delay(10);
+    // uprintf("Command: %p\n", MCP3464R_READ_IRQ);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_READ_IRQ, 1, 100);
+    // read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 1, 100);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // // uprintf("Write Status: %u\n", write_status_code);
+    // // uprintf("Read Status: %u\n", read_status_code);
+    // uprintf("Buffer Contents: %p\n", spi_buf[0]);
+
+    // HAL_Delay(10);
+    // uprintf("Command: %p\n", MCP3464R_READ_ADCDATA);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_READ_ADCDATA, 1, 100);
+    // read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 2, 100);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // // uprintf("Write Status: %u\n", write_status_code);
+    // // uprintf("Read Status: %u\n", read_status_code);
+    // uprintf("Buffer Contents: %p\n", spi_buf[0]);
+    // uprintf("Buffer Contents: %p\n", spi_buf[1]);
+
+    // HAL_Delay(10);
+    // uprintf("Command: %p\n", MCP3464R_CONVERT);
+    // // uprintf("Command: %p\n", MCP3464R_MUX_TEMP);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    // HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_CONVERT, 1, 100);
+    // // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_MUX_TEMP, 1, 100);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // // uprintf("Write Status: %u\n", write_status_code);
+
+    // HAL_Delay(10);
+    // uprintf("Command: %p\n", MCP3464R_READ_IRQ);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_READ_IRQ, 1, 100);
+    // read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 1, 100);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // // uprintf("Write Status: %u\n", write_status_code);
+    // // uprintf("Read Status: %u\n", read_status_code);
+    // uprintf("Buffer Contents: %p\n", spi_buf[0]);
+
+    // HAL_Delay(10);
+    // uprintf("Command: %p\n", MCP3464R_READ_ADCDATA);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_READ_ADCDATA, 1, 100);
+    // read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 2, 100);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // // uprintf("Write Status: %u\n", write_status_code);
+    // // uprintf("Read Status: %u\n", read_status_code);
+    // uprintf("Buffer Contents: %p\n", spi_buf[0]);
+    // uprintf("Buffer Contents: %p\n", spi_buf[1]);
+
+    // HAL_Delay(10);
+    // uprintf("Command: %p\n", MCP3464R_CONVERT);
+    // // uprintf("Command: %p\n", MCP3464R_MUX_TEMP);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    // HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_CONVERT, 1, 100);
+    // // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_MUX_TEMP, 1, 100);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // // uprintf("Write Status: %u\n", write_status_code);
+
+    // HAL_Delay(10);
+    // uprintf("Command: %p\n", MCP3464R_READ_IRQ);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_READ_IRQ, 1, 100);
+    // read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 1, 100);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // // uprintf("Write Status: %u\n", write_status_code);
+    // // uprintf("Read Status: %u\n", read_status_code);
+    // uprintf("Buffer Contents: %p\n", spi_buf[0]);
+
+    // HAL_Delay(10);
+    // uprintf("Command: %p\n", MCP3464R_READ_MUX);
+    // MCP3464R_readRegister(MCP3464R_24bRESERVED_REGISTER, &spi_buf);
+    // // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    // // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) &MCP3464R_READ_ADCDATA, 1, 100);
+    // // read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 2, 100);
+    // // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // // // uprintf("Write Status: %u\n", write_status_code);
+    // // // uprintf("Read Status: %u\n", read_status_code);
+    // uprintf("Buffer Contents: %p\n", spi_buf[0]);
+    // uprintf("Buffer Contents: %p\n", spi_buf[1]);
+    // uprintf("Buffer Contents: %p\n", spi_buf[2]);
 #endif
 
     // Wait a random amount of time to ensure that if two devices try to start with the same ID,
@@ -500,7 +481,7 @@ void doEverything(void) {
     // baseAddress |= HAL_GPIO_ReadPin(ADDR4_GPIO_Port, ADDR4_Pin) << 6;
     // baseAddress |= HAL_GPIO_ReadPin(ADDR8_GPIO_Port, ADDR8_Pin) << 7;
 
-    baseAddress = 0x70;
+    baseAddress = 0x60;
     uprintf("My address is 0x%02x\n", baseAddress);
 
     // Set up the CAN filters

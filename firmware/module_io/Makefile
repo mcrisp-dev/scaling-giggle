@@ -42,6 +42,7 @@ Core/Src/stm32f0xx_hal_msp.c \
 Core/Src/uprintf.c \
 Core/Src/interface_module.c \
 Core/Src/datapacket.c \
+Core/MCP3464R_driver.c \
 USB_DEVICE/App/usb_device.c \
 USB_DEVICE/App/usbd_desc.c \
 USB_DEVICE/App/usbd_cdc_if.c \
