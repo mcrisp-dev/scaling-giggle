@@ -28,11 +28,11 @@
 #define MCP3464R_FAST_CONVERSION  0b101000
 
 // Settings
-#define MCP3464R_CONFIG0_SETTINGS  0b11100011 // Page 91 (not default)
+#define MCP3464R_CONFIG0_SETTINGS  0b0100011 // Page 91 (not default) 0b1100011
 #define MCP3464R_CONFIG1_SETTINGS  0b00001100 // Page 92 (default)
 #define MCP3464R_CONFIG2_SETTINGS  0b10001011 // Page 93 (default)
 #define MCP3464R_CONFIG3_SETTINGS  0b10000000 // Page 94 (not default)
-#define MCP3464R_IRQ_SETTINGS  0b01110111 // Page 94 (not default)
+#define MCP3464R_IRQ_SETTINGS  0b01110111 // Page 95 (not default)
 
 // MUX Input Selectors
 #define MCP3464R_MUX_CH0  0b0000
@@ -60,6 +60,7 @@
 #define MCP3464R_READ_MUX  (MCP3464R_ADDR | MCP3464R_MUX_REGISTER | MCP3464R_STATIC_READ)
 #define MCP3464R_READ_IRQ  (MCP3464R_ADDR | MCP3464R_IRQ_REGISTER | MCP3464R_STATIC_READ)
 #define MCP3464R_READ_LOCK  (MCP3464R_ADDR | MCP3464R_LOCK_REGISTER | MCP3464R_STATIC_READ)
+#define MCP3464R_READ_8bRESERVED  (MCP3464R_ADDR | MCP3464R_8bRESERVED_REGISTER | MCP3464R_STATIC_READ)
 #define MCP3464R_READ_16bRESERVED  (MCP3464R_ADDR | MCP3464R_16bRESERVED_REGISTER | MCP3464R_STATIC_READ)
 //    Register write commands
 #define MCP3464R_WRITE_CONFIG0  (MCP3464R_ADDR | MCP3464R_CONFIG0_REGISTER | MCP3464R_INCREMENTAL_WRITE)
@@ -79,7 +80,9 @@
 // }
 
 
-void MCP3464R_readRegister(uint8_t registerAddress, uint8_t *inboxBuffer);
-void MCP3464R_writeRegister(uint8_t register_address, uint8_t register_contents);
+void MCP3464R_readRegister(char register_address, uint8_t* inboxBuffer);
+void MCP3464R_writeRegister(char register_address, uint8_t* register_contents);
+void MCP3464R_init();
+void MCP3464R_fastCommand(char command);
 
 #endif

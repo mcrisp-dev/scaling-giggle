@@ -165,43 +165,50 @@ int processPacket(DataPacket* pk) {
 #endif
 #ifdef CONFIG_ADC
     case BUSCMD_READ_VALUE: {
+        char write_buf;
+        char read_buf[] = {0, 0};
         uint8_t port = pk->id & 0xF;
-        // char register_data[1] = {, };
-        char spi_buf[4] = {0, 0, 0, 0};
+        uprintf("Port # %d\n", port);
+
+        write_buf = (port << 4) | MCP3464R_MUX_AGND; // Configured for single-ended measurements
+        MCP3464R_writeRegister(MCP3464R_MUX_REGISTER, &write_buf);
+        MCP3464R_fastCommand(MCP3464R_CONVERT);
+
+        // This block checks that a new reading is in the ADC register.
+        // A future optimization would be to add a delay of 3 clock cycles
+        // instead (the STM32 runs at 48 MHz and max transfer time is 50 ns (page 10))
+        uint8_t data_ready = 0;
+        uint8_t DR_status;
+        uint8_t IRQ;
+        while (data_ready == 0)
+        {
+            MCP3464R_readRegister(MCP3464R_IRQ_REGISTER, &IRQ);
+            uprintf("Before: %p\n", IRQ);
+            DR_status = IRQ & 0b01000000; // select the data ready status flag in the IRQ register using a bit mask (page 95)
+            if (DR_status == 0)
+            {
+                data_ready = 1;
+            }
+        }
+
+        MCP3464R_readRegister(MCP3464R_ADCDATA_REGISTER, &read_buf);
+        uprintf("Contents: %p %p\n", read_buf[0], read_buf[1]);
+
+        pk->datasize = 8;
+        // BigLittleData* bld = BIGLITTLEDATA(pk);
+        // uint32_t val = read_buf[0];
+        BIGLITTLEDATA(pk)->big = (uint32_t) ((read_buf[0] << 8) | read_buf[1]);
+        // bld->big = val;
+        pk->reply = 1;
+        uprintf("\nSending reply ");
+        printDataPacket(pk);
+        writeDatapacketToCan(pk);
 
         // Set MUX
         // Convert fast command
         // read result
         // return result
-        uprintf("Read value command\n");
-        uprintf("Reading ouput %d\n", port);
 
-        HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-        HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_WRITE_MUX, 1, 100);
-        HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_MUX_CH0_TO_AGND, 1, 100);
-        HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-
-        MCP3464R_readRegister(MCP3464R_MUX_REGISTER, &spi_buf);
-        uprintf("Buffer Contents: %p\n", spi_buf[0]);
-        uprintf("Buffer Contents: %p\n", spi_buf[1]);
-
-        // MCP3464R_writeRegister(MCP3464R_MUX_REGISTER, MCP3464R_MUX_VDD_TO_AGND);
-        HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-        HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_WRITE_MUX, 1, 100);
-        HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_MUX_VDD_TO_AGND, 1, 100);
-        HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-
-        MCP3464R_readRegister(MCP3464R_MUX_REGISTER, &spi_buf);
-        uprintf("Buffer Contents: %p\n", spi_buf[0]);
-        uprintf("Buffer Contents: %p\n", spi_buf[1]);
-
-        // uprintf("Command: %p\n", MCP3464R_CONVERT);
-        // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-        // HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_CONVERT, 1, 100);
-        // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    } break;
-    case BUSCMD_WRITE_VALUE: {
-        uprintf("Write value command");
     } break;
 #endif
     default: {
@@ -270,26 +277,38 @@ void doEverything(void) {
     
 #ifdef CONFIG_ADC
     // SPI Testing
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    char spi_buf[4] = {0, 0, 0, 0};
-    char write_buf[2] = {MCP3464R_WRITE_CONFIG3, MCP3464R_CONFIG3_SETTINGS};
-    HAL_StatusTypeDef read_status_code;
-    HAL_StatusTypeDef write_status_code;
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // char spi_buf[4] = {0, 0, 0, 0};
+    // char write_buf;
+    // char config0_settings = MCP3464R_CONFIG0_SETTINGS;
+    // HAL_StatusTypeDef read_status_code;
+    // HAL_StatusTypeDef write_status_code;
 
-    uprintf("Command: %p\n", MCP3464R_READ_IRQ);
-    // MCP3464R_readRegister(MCP3464R_24bRESERVED_REGISTER, &spi_buf);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    write_status_code = HAL_SPI_TransmitReceive(&hspi2, (uint8_t *) MCP3464R_READ_IRQ, &spi_buf, 1, 100);
-    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_READ_IRQ, 1, 100);
-    // read_status_code = HAL_SPI_Receive(&hspi2, (uint8_t *) &spi_buf, 1, 100);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
-    // // uprintf("Write Status: %u\n", write_status_code);
-    // // uprintf("Read Status: %u\n", read_status_code);
-    uprintf("Buffer Contents: %p\n", spi_buf[0]);
-    uprintf("Buffer Contents: %p\n", spi_buf[1]);
-    uprintf("Buffer Contents: %p\n", spi_buf[2]);
-    uprintf("Write Status Code: %p\n", write_status_code);
-    uprintf("Read Status Code: %p\n", read_status_code);
+    // uprintf("Command: %p\n", );
+    // MCP3464R_writeRegister(MCP3464R_CONFIG0_REGISTER, &config0_settings);
+    MCP3464R_init();
+    // write_buf = MCP3464R_MUX_VDD_TO_AGND;
+    // MCP3464R_writeRegister(MCP3464R_MUX_REGISTER, &write_buf);
+    // MCP3464R_readRegister(MCP3464R_MUX_REGISTER, spi_buf);
+    // uprintf("Buffer Contents: %p\n", spi_buf[0]);
+    // uprintf("Buffer Contents: %p\n", spi_buf[1]);
+    // uprintf("Buffer Contents: %p\n", spi_buf[2]);
+
+    // uprintf("Command: %p\n", MCP3464R_READ_IRQ);
+    // // MCP3464R_readRegister(MCP3464R_24bRESERVED_REGISTER, &spi_buf);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    // write_buf = MCP3464R_READ_8bRESERVED;
+    // // write_status_code = HAL_SPI_TransmitReceive(&hspi2, &write_buf, &spi_buf, 1, 100);
+    // write_status_code = HAL_SPI_Transmit(&hspi2, &write_buf, 1, 100);
+    // read_status_code = HAL_SPI_Receive(&hspi2, spi_buf, 1, 100);
+    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    // // // uprintf("Write Status: %u\n", write_status_code);
+    // // // uprintf("Read Status: %u\n", read_status_code);
+    // uprintf("Buffer Contents: %p\n", spi_buf[0]);
+    // uprintf("Buffer Contents: %p\n", spi_buf[1]);
+    // uprintf("Buffer Contents: %p\n", spi_buf[2]);
+    // // uprintf("Write Status Code: %p\n", write_status_code);
+    // // uprintf("Read Status Code: %p\n", read_status_code);
 
     // HAL_Delay(10);
     // uprintf("Command: %p\n", MCP3464R_WRITE_IRQ);

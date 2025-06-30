@@ -7,10 +7,10 @@
 #include "interface_module.h"
 #include "main.h"
 
-void MCP3464R_readRegister(uint8_t registerAddress, uint8_t *inboxBuffer) {
-    uint16_t bytes_receive;
+void MCP3464R_readRegister(char register_address, uint8_t* inboxBuffer) {
+    uint16_t bytes_receive; // int16 because that's what HAL wants
 
-    switch (registerAddress)
+    switch (register_address)
     {
     case MCP3464R_ADCDATA_REGISTER:
         bytes_receive = 2;
@@ -32,30 +32,63 @@ void MCP3464R_readRegister(uint8_t registerAddress, uint8_t *inboxBuffer) {
         break;
     }
 
-    const uint8_t command = MCP3464R_ADDR | registerAddress | MCP3464R_STATIC_READ;
+    uint8_t command = MCP3464R_ADDR | register_address | MCP3464R_STATIC_READ;
     HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    HAL_SPI_Transmit(&hspi2, (uint8_t *) &command, 1, 100);
+    HAL_SPI_Transmit(&hspi2, &command, 1, 100);
     HAL_SPI_Receive(&hspi2, inboxBuffer, bytes_receive, 100);
     HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
 }
 
-void MCP3464R_writeRegister(uint8_t register_address, uint8_t register_contents) {
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    // HAL_SPI_Transmit(&hspi2, (uint8_t *) register_address, 1, 100);
-    // HAL_SPI_Transmit(&hspi2, (uint8_t *) register_contents, 1, 100);
-    // HAL_SPI_Transmit(&hspi2, (uint8_t *) register_address, 1, 100);
-    // HAL_SPI_Transmit(&hspi2, register_contents, 1, 100);
-    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+void MCP3464R_writeRegister(char register_address, uint8_t* register_contents) {
+    uint16_t bytes_transmit; // int16 because that's what HAL wants
 
-    // HAL_Delay(10);
-    // uprintf("Command: %p\n", MCP3464R_WRITE_MUX);
-    // uprintf("Command: %p\n", MCP3464R_MUX_VDD_TO_AGND);
-    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
-    // HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_WRITE_MUX, 1, 100);
-    // write_status_code = HAL_SPI_Transmit(&hspi2, (uint8_t *) MCP3464R_MUX_VDD_TO_AGND, 1, 100);
-    // HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
+    switch (register_address)
+    {
+    case MCP3464R_SCAN_REGISTER:
+        bytes_transmit = 3;
+        break;
+    case MCP3464R_TIMER_REGISTER:
+        bytes_transmit = 3;
+        break;
+    default:
+        bytes_transmit = 1;
+        break;
+    }
+
+    uint8_t command = MCP3464R_ADDR | register_address | MCP3464R_INCREMENTAL_WRITE;
+
+    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    HAL_SPI_Transmit(&hspi2, &command, 1, 100);
+    HAL_SPI_Transmit(&hspi2, register_contents, bytes_transmit, 100);
+    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET);
 }
 
-// void MCP3464R_fastCommand() {
+void MCP3464R_init() {
+    char reg;
+    char set;
 
-// }
+    char registers[] = {    MCP3464R_CONFIG0_REGISTER,
+                            MCP3464R_CONFIG1_REGISTER,
+                            MCP3464R_CONFIG2_REGISTER,
+                            MCP3464R_CONFIG3_REGISTER,
+                            MCP3464R_IRQ_REGISTER};
+
+    char settings[] = { MCP3464R_CONFIG0_SETTINGS,
+                        MCP3464R_CONFIG1_SETTINGS,
+                        MCP3464R_CONFIG2_SETTINGS,
+                        MCP3464R_CONFIG3_SETTINGS,
+                        MCP3464R_IRQ_SETTINGS};
+
+    for (uint8_t i = 0; i < 5; i++)
+    {
+        reg = registers[i];
+        set = settings[i];
+        MCP3464R_writeRegister(reg, &set);
+    }
+}
+
+void MCP3464R_fastCommand(char command) {
+    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_RESET);
+    HAL_SPI_Transmit(&hspi2, &command, 1, 100);
+    HAL_GPIO_WritePin(CTRL_GPIO_Port, CTRL_Pin, GPIO_PIN_SET); 
+}
