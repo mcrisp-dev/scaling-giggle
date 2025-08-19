@@ -22,17 +22,18 @@
 #define MCP3464R_16bRESERVED_REGISTER  (0xE << 2)
 
 // Commands
-#define MCP3464R_STATIC_READ  0b01 // z
-#define MCP3464R_INCREMENTAL_WRITE  0b10 // Starts writing at the provided address and then auto increments
-#define MCP3464R_FAST_RESET  0b111000 // 
-#define MCP3464R_FAST_CONVERSION  0b101000
+#define MCP3464R_STATIC_READ 0b01 //
+#define MCP3464R_INCREMENTAL_WRITE 0b10 // Starts writing at the provided address and then auto increments
+#define MCP3464R_FAST_SHUTDOWN 0b110000
+#define MCP3464R_FAST_RESET 0b111000 // 
+#define MCP3464R_FAST_CONVERSION 0b101000
 
 // Settings
-#define MCP3464R_CONFIG0_SETTINGS  0b0100011 // Page 91 (not default) 0b1100011
+#define MCP3464R_CONFIG0_SETTINGS  0b1111010 // Page 91 (not default) 0b1100011
 #define MCP3464R_CONFIG1_SETTINGS  0b00001100 // Page 92 (default)
 #define MCP3464R_CONFIG2_SETTINGS  0b10001011 // Page 93 (default)
-#define MCP3464R_CONFIG3_SETTINGS  0b10000000 // Page 94 (not default)
-#define MCP3464R_IRQ_SETTINGS  0b01110111 // Page 95 (not default)
+#define MCP3464R_CONFIG3_SETTINGS  0b10000000 // Page 94 (not default) 0b10000000
+#define MCP3464R_IRQ_SETTINGS  0b01110110 // Page 95 (not default)
 
 // MUX Input Selectors
 #define MCP3464R_MUX_CH0  0b0000

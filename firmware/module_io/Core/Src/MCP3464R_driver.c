@@ -1,9 +1,5 @@
 #include "MCP3464R_driver.h"
-// #include "stm32f0xx_hal_spi.h"
-// #include "stm32f0xx_hal_gpio.h"
 #include "stm32f042x6.h"
-// #include "stm32f0xx_hal.h"
-// #include "main.h"
 #include "interface_module.h"
 #include "main.h"
 
@@ -64,6 +60,7 @@ void MCP3464R_writeRegister(char register_address, uint8_t* register_contents) {
 }
 
 void MCP3464R_init() {
+    // add check for chip ID
     char reg;
     char set;
 
